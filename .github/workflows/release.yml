@@ -68,7 +68,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
-          echo "release_version=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
+          echo "release_version=$RELEASE_TAG" >> "$GITHUB_ENV"
 
       - name: "Set up Python"
         if: env.release_version != '' && success()
