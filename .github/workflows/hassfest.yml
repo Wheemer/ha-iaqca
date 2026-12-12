@@ -12,4 +12,13 @@ jobs:
     runs-on: "ubuntu-latest"
     steps:
       - uses: "actions/checkout@v7"
-      - uses: home-assistant/actions/hassfest@master
+      - name: Validate integration and reject branding warnings
+        shell: bash
+        run: |
+          set -o pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/custom_components/iaqca:/github/workspace/custom_components/iaqca" \
+            ghcr.io/home-assistant/hassfest:latest | tee "$RUNNER_TEMP/hassfest.log"
+          if grep -F "[WARNING] [BRAND_IMAGES]" "$RUNNER_TEMP/hassfest.log"; then
+            exit 1
+          fi
