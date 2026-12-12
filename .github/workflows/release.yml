@@ -5,6 +5,13 @@ permissions:
   contents: write
 
 on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to validate without changing the release"
+        required: true
+        default: "v1.8.4"
+        type: string
   push:
     tags:
       - "[v0-9]+.[0-9]+*"
@@ -12,18 +19,21 @@ on:
 jobs:
   release:
     name: "Publish new release"
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - name: "Checkout the repository"
         uses: "actions/checkout@v7"
 
       - working-directory: ./custom_components
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          echo "package=$(ls -F | grep \/$ | sed -n "s/\///g;1p")" >> $GITHUB_ENV
-          echo "release_version=$(git describe --tags | sed s/v//)" >> $GITHUB_ENV
+          echo "package=iaqca" >> "$GITHUB_ENV"
+          echo "release_version=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
       - working-directory: ./custom_components
         run: |
-          echo "basedir=$(pwd)/${{ env.package }}" >> $GITHUB_ENV
+          echo "basedir=$(pwd)/iaqca" >> "$GITHUB_ENV"
 
       - name: "Setup Git"
         if: env.release_version != '' && success()
@@ -46,14 +56,19 @@ jobs:
   release-notes:
     name: "Compose release notes"
     needs: release
+    if: always() && (needs.release.result == 'success' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     steps:
       - name: "Check out repository"
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
 
       - working-directory: ./custom_components
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
-          echo "release_version=$(git describe --tags | sed s/v//)" >> $GITHUB_ENV
+          echo "release_version=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
 
       - name: "Set up Python"
         if: env.release_version != '' && success()
@@ -76,9 +91,16 @@ jobs:
       - name: "Install requirements"
         if: env.release_version != '' && success()
         run: |
-          python3 -m pip install setuptools wheel
-          python3 -m pip install -r ./requirements-dev.txt
+          python3 -m pip install 'PyGithub~=2.5' 'packaging>=24.2'
 
       - name: "Update release notes"
-        if: env.release_version != '' && success()
-        run: python3 ./scripts/gen_releasenotes --token ${{ secrets.GITHUB_TOKEN }} --repo ${{ github.repository }} --release ${{ env.release_version }}
+        if: github.event_name == 'push' && env.release_version != '' && success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 ./scripts/gen_releasenotes --token "$GH_TOKEN" --repo "$GITHUB_REPOSITORY" --release "$release_version"
+
+      - name: "Validate release notes without publishing"
+        if: github.event_name == 'workflow_dispatch' && env.release_version != '' && success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 ./scripts/gen_releasenotes --token "$GH_TOKEN" --repo "$GITHUB_REPOSITORY" --release "$release_version" --dry-run
