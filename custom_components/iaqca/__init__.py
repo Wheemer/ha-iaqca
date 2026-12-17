@@ -65,6 +65,7 @@ from .const import (
     CONF_PM,
     CONF_RADON,
     CONF_SOURCES,
+    CONF_SOURCE_DEVICE,
     CONF_TEMPERATURE,
     CONF_TVOC,
     CONF_VOC_INDEX,
@@ -89,11 +90,13 @@ from .const import (
 
 from .index_profiles import (
     AUTO,
-    BOSCH_BSEC,
     INDEX_PROFILES,
+    INDEX_UNITS,
     detect_index_profile,
     equivalent_context,
+    index_advisory,
     index_points,
+    valid_index,
 )
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -222,6 +225,9 @@ async def _async_import_yaml_config(
             data = _yaml_entry_data(object_id, cfg)
             entry = current_entries.get(object_id)
             if entry is not None:
+                # A device chosen in Configure takes ownership of this mapping.
+                if entry.data.get(CONF_SOURCE_DEVICE):
+                    continue
                 if (
                     entry.data == data
                     and entry.title == data[CONF_NAME]
@@ -704,11 +710,14 @@ class IaqcaController:
         state = self.hass.states.get(native_id)
         if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
             return None
+        profile = detect_index_profile(self.hass, native_id)
+        if profile is None:
+            return None
         try:
             value = float(state.state)
         except (ValueError, TypeError):
             return None
-        if not math.isfinite(value) or not 0 <= value <= 500:
+        if not valid_index(value, profile):
             return None
         selected = self.hass.states.get(selected_id)
         if selected is None:
@@ -727,22 +736,14 @@ class IaqcaController:
         )
         self._source_values[source][0].update(
             {
-                "profile": BOSCH_BSEC,
+                "profile": profile,
                 "scoring_entity_id": native_id,
                 "scoring_value": value,
                 "scoring_unit": state.attributes.get(ATTR_UNIT_OF_MEASUREMENT),
             }
         )
-        self._source_status[source] = [
-            "good"
-            if value <= 100
-            else "acceptable"
-            if value <= 150
-            else "elevated"
-            if value <= 200
-            else "high"
-        ]
-        return index_points(value, BOSCH_BSEC)
+        self._source_status[source] = [index_advisory(value, profile)]
+        return index_points(value, profile)
 
     def _record_source_value(
         self,
@@ -1090,15 +1091,16 @@ class IaqcaController:
         profile = self._index_profile
         if profile == AUTO:
             profile = detect_index_profile(self.hass, entity_id)
-        if profile not in INDEX_PROFILES or profile == AUTO:
+        if profile is None or profile not in INDEX_PROFILES or profile == AUTO:
             self._record_source_problem(
                 CONF_AIR_QUALITY_INDEX, entity_id, "unknown_index_scale"
             )
             return None
         entity = self.hass.states.get(entity_id)
-        if entity is not None and entity.attributes.get(
-            ATTR_UNIT_OF_MEASUREMENT
-        ) not in (None, "", "IAQ", "VOC Index", "VOC index"):
+        if (
+            entity is not None
+            and entity.attributes.get(ATTR_UNIT_OF_MEASUREMENT) not in INDEX_UNITS
+        ):
             self._record_source_problem(
                 CONF_AIR_QUALITY_INDEX, entity_id, "invalid_unit"
             )
@@ -1106,8 +1108,7 @@ class IaqcaController:
         value = self._get_number_state(entity_id, source_type=CONF_AIR_QUALITY_INDEX)
         if value is None:
             return None
-        minimum = 0 if profile == BOSCH_BSEC else 1
-        if not math.isfinite(value) or not minimum <= value <= 500:
+        if not valid_index(value, profile):
             self._source_values.pop(CONF_AIR_QUALITY_INDEX, None)
             self._source_status.pop(CONF_AIR_QUALITY_INDEX, None)
             self._record_source_problem(
@@ -1115,16 +1116,7 @@ class IaqcaController:
             )
             return None
         self._source_values[CONF_AIR_QUALITY_INDEX][0]["profile"] = profile
-        if profile != BOSCH_BSEC:
-            self._source_status[CONF_AIR_QUALITY_INDEX] = [
-                "good"
-                if value <= 50
-                else "acceptable"
-                if value <= 115
-                else "elevated"
-                if value <= 180
-                else "high"
-            ]
+        self._source_status[CONF_AIR_QUALITY_INDEX] = [index_advisory(value, profile)]
         return index_points(value, profile)
 
     @property

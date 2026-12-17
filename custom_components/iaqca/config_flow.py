@@ -18,11 +18,11 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.selector import (
     BooleanSelector,
-    DeviceSelector,
     EntitySelector,
     EntitySelectorConfig,
     SelectSelector,
     SelectSelectorConfig,
+    SelectSelectorMode,
 )
 from homeassistant.util import slugify
 
@@ -39,6 +39,7 @@ from .const import (
     CONF_PM,
     CONF_RADON,
     CONF_SOURCES,
+    CONF_SOURCE_DEVICE,
     CONF_TEMPERATURE,
     CONF_TVOC,
     CONF_VOC_INDEX,
@@ -52,7 +53,6 @@ from .index_profiles import AUTO, INDEX_PROFILES, detect_index_profile
 
 SOURCE_FIELDS: Final = [*SOURCES]
 CONF_CREATE_INDEX: Final = "create_index"
-CONF_SOURCE_DEVICE: Final = "source_device"
 
 SOURCE_DEVICE_CLASSES: Final = {
     CONF_TEMPERATURE: [SensorDeviceClass.TEMPERATURE],
@@ -145,10 +145,15 @@ def _parse_user_input(
     else:
         object_id, generated_name = _generate_entry_identity(hass, sources)
 
+    index_entity = sources.get(CONF_AIR_QUALITY_INDEX)
+    previous_index = defaults.get(CONF_SOURCES, {}).get(CONF_AIR_QUALITY_INDEX)
+    default_profile = (
+        defaults.get(CONF_INDEX_PROFILE, AUTO)
+        if index_entity == previous_index
+        else AUTO
+    )
     data = {
-        CONF_INDEX_PROFILE: user_input.get(
-            CONF_INDEX_PROFILE, defaults.get(CONF_INDEX_PROFILE, AUTO)
-        ),
+        CONF_INDEX_PROFILE: user_input.get(CONF_INDEX_PROFILE, default_profile),
         CONF_OBJECT_ID: object_id,
         CONF_NAME: user_input.get(CONF_NAME)
         or defaults.get(CONF_NAME)
@@ -330,9 +335,62 @@ def _device_name(hass: HomeAssistant, device_id: str) -> str:
     return f"{name} Canadian Air Quality Index"
 
 
-def _device_schema() -> vol.Schema:
+def _air_quality_devices(hass: HomeAssistant) -> dict[str, str]:
+    """List devices with their own compatible air-quality measurement or index."""
+    entities = er.async_get(hass)
+    devices = dr.async_get(hass)
+    areas = ar.async_get(hass)
+    choices: dict[str, str] = {}
+    for state in hass.states.async_all(SENSOR_DOMAIN):
+        entry = entities.async_get(state.entity_id)
+        if (
+            entry is None
+            or entry.device_id is None
+            or entry.platform == DOMAIN
+            or entry.disabled_by is not None
+            or entry.device_id in choices
+        ):
+            continue
+        if not any(
+            detect_index_profile(hass, state.entity_id) is not None
+            if source == CONF_AIR_QUALITY_INDEX
+            else _matches_source(
+                source, state.entity_id, state.attributes.get("device_class")
+            )
+            for source in SOURCE_FIELDS
+            if source not in (CONF_TEMPERATURE, CONF_HUMIDITY)
+        ):
+            continue
+        device = devices.async_get(entry.device_id)
+        if device is None or device.disabled_by is not None:
+            continue
+        label = device.name_by_user or device.name or state.name
+        if (
+            device.area_id
+            and (area := areas.async_get_area(device.area_id)) is not None
+        ):
+            label = f"{label} ({area.name})"
+        choices[device.id] = label
+    return dict(sorted(choices.items(), key=lambda item: (item[1].casefold(), item[0])))
+
+
+def _device_selector(choices: dict[str, str]) -> SelectSelector:
+    """Show only eligible devices while storing their registry IDs."""
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=[
+                {"value": device, "label": name} for device, name in choices.items()
+            ],
+            mode=SelectSelectorMode.DROPDOWN,
+        )
+    )
+
+
+def _device_schema(hass: HomeAssistant) -> vol.Schema:
     """Return the first setup step schema."""
-    return vol.Schema({vol.Required(CONF_SOURCE_DEVICE): DeviceSelector()})
+    return vol.Schema(
+        {vol.Required(CONF_SOURCE_DEVICE): _device_selector(_air_quality_devices(hass))}
+    )
 
 
 def _confirm_schema(name: str) -> vol.Schema:
@@ -345,32 +403,18 @@ def _confirm_schema(name: str) -> vol.Schema:
     )
 
 
-def _schema(hass: HomeAssistant, defaults: dict[str, Any] | None = None) -> vol.Schema:
+def _schema(hass: HomeAssistant, defaults: dict[str, Any]) -> vol.Schema:
     """Return the config-flow form schema."""
-    defaults = defaults or {}
-    default_sources = defaults.get(CONF_SOURCES, {})
-
     return vol.Schema(
         {
             vol.Required(
                 CONF_NAME, default=defaults.get(CONF_NAME, "Canadian Air Quality Index")
             ): str,
-            **{
-                vol.Optional(
-                    source,
-                    **(
-                        {"default": default_sources[source]}
-                        if default_sources.get(source)
-                        else {}
-                    ),
-                ): vol.Maybe(
-                    _source_selector(hass, source, default_sources.get(source))
-                )
-                for source in SOURCE_FIELDS
-            },
-            vol.Optional(
-                CONF_INDEX_PROFILE, default=defaults.get(CONF_INDEX_PROFILE, AUTO)
-            ): _index_profile_selector(),
+            **_review_schema(
+                hass,
+                defaults.get(CONF_SOURCES, {}),
+                defaults.get(CONF_INDEX_PROFILE, AUTO),
+            ).schema,
             vol.Optional(
                 CONF_CREATE_INDEX,
                 default=SENSOR_INDEX in defaults.get(CONF_SENSORS, SENSORS),
@@ -380,17 +424,31 @@ def _schema(hass: HomeAssistant, defaults: dict[str, Any] | None = None) -> vol.
 
 
 def _review_schema(
-    hass: HomeAssistant, sources: dict[str, str | list[str]]
+    hass: HomeAssistant, sources: dict[str, str | list[str]], index_profile: str = AUTO
 ) -> vol.Schema:
     """Return editable source selectors prefilled with detected values."""
     fields = {
         vol.Optional(
             source,
-            **({"default": sources[source]} if sources.get(source) else {}),
+            **(
+                {
+                    "default": sources[source],
+                    "description": {"suggested_value": sources[source]},
+                }
+                if sources.get(source)
+                else {}
+            ),
         ): vol.Maybe(_source_selector(hass, source, sources.get(source)))
         for source in SOURCE_FIELDS
     }
-    fields[vol.Optional(CONF_INDEX_PROFILE, default=AUTO)] = _index_profile_selector()
+    index_entity = sources.get(CONF_AIR_QUALITY_INDEX)
+    if (
+        isinstance(index_entity, str)
+        and detect_index_profile(hass, index_entity) is None
+    ):
+        fields[vol.Optional(CONF_INDEX_PROFILE, default=index_profile)] = (
+            _index_profile_selector()
+        )
     return vol.Schema(fields)
 
 
@@ -447,7 +505,11 @@ class IaqcaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         if user_input is not None:
             device_id = user_input[CONF_SOURCE_DEVICE]
-            sources = _detect_device_sources(self.hass, device_id)
+            sources = (
+                _detect_device_sources(self.hass, device_id)
+                if device_id in _air_quality_devices(self.hass)
+                else {}
+            )
             if sources:
                 self._source_device_id = device_id
                 self._detected_sources = sources
@@ -457,7 +519,7 @@ class IaqcaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user",
-            data_schema=_device_schema(),
+            data_schema=_device_schema(self.hass),
             errors=errors,
         )
 
@@ -466,9 +528,11 @@ class IaqcaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> FlowResult:
         """Let the user review and adjust automatically discovered sources."""
         errors: dict[str, str] = {}
+        sources = self._detected_sources
+        profile = AUTO
         if user_input is not None:
             form_input = {**user_input, CONF_CREATE_INDEX: True}
-            _, errors = _parse_user_input(self.hass, form_input)
+            data, errors = _parse_user_input(self.hass, form_input)
             if not errors:
                 self._detected_sources = {
                     source: user_input[source]
@@ -477,10 +541,12 @@ class IaqcaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 }
                 self._index_profile = user_input.get(CONF_INDEX_PROFILE, AUTO)
                 return await self.async_step_confirm()
+            sources = data[CONF_SOURCES]
+            profile = data[CONF_INDEX_PROFILE]
 
         return self.async_show_form(
             step_id="review",
-            data_schema=_review_schema(self.hass, self._detected_sources),
+            data_schema=_review_schema(self.hass, sources, profile),
             errors=errors,
             description_placeholders={
                 "detected_sources": str(len(self._detected_sources))
@@ -524,14 +590,18 @@ class IaqcaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data, errors = _parse_user_input(self.hass, user_input, defaults)
             if not errors:
                 self.hass.config_entries.async_update_entry(
-                    entry, title=data[CONF_NAME], data=data, options={}
+                    entry,
+                    title=data[CONF_NAME],
+                    data={**entry.data, **data},
+                    options={},
                 )
                 await self.hass.config_entries.async_reload(entry.entry_id)
                 return self.async_abort(reason="reconfigure_successful")
+            defaults = data
 
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=_schema(self.hass, user_input or defaults),
+            data_schema=_schema(self.hass, defaults),
             errors=errors,
         )
 
@@ -550,27 +620,98 @@ class IaqcaOptionsFlow(config_entries.OptionsFlow):
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
         """Initialize options flow."""
         self._config_entry = config_entry
+        self._replacement: dict[str, Any] = {}
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
         """Manage IAQCA options."""
         defaults = {**self._config_entry.data, **self._config_entry.options}
+        choices = _air_quality_devices(self.hass)
         errors: dict[str, str] = {}
-
         if user_input is not None:
-            data, errors = _parse_user_input(self.hass, user_input, defaults)
-            if not errors:
-                self.hass.config_entries.async_update_entry(
-                    self._config_entry,
-                    title=data[CONF_NAME],
-                    data=data,
-                    options={},
+            device = user_input.get(CONF_SOURCE_DEVICE)
+            if device:
+                detected = (
+                    _detect_device_sources(self.hass, device)
+                    if device in choices
+                    else {}
                 )
-                return self.async_create_entry(title="", data={})
+                if detected:
+                    self._replacement = {
+                        **defaults,
+                        CONF_SOURCE_DEVICE: device,
+                        CONF_SOURCES: detected,
+                        CONF_INDEX_PROFILE: AUTO,
+                    }
+                    return await self.async_step_review_device()
+                errors[CONF_SOURCE_DEVICE] = "no_compatible_sensors"
+            else:
+                return await self.async_step_edit_sources()
 
         return self.async_show_form(
             step_id="init",
-            data_schema=_schema(self.hass, user_input or defaults),
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(CONF_SOURCE_DEVICE): vol.Maybe(
+                        _device_selector(choices)
+                    ),
+                }
+            ),
             errors=errors,
+            last_step=False,
         )
+
+    async def async_step_edit_sources(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Edit the current sources without rediscovery."""
+        defaults = {**self._config_entry.data, **self._config_entry.options}
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            data, errors = _parse_user_input(self.hass, user_input, defaults)
+            if not errors:
+                return self._save(data)
+            defaults = data
+        return self.async_show_form(
+            step_id="edit_sources",
+            data_schema=_schema(self.hass, defaults),
+            errors=errors,
+            last_step=True,
+        )
+
+    async def async_step_review_device(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Review rediscovered sources before replacing the saved device."""
+        errors: dict[str, str] = {}
+        replacement = self._replacement
+        sources = replacement[CONF_SOURCES]
+        index_profile = replacement[CONF_INDEX_PROFILE]
+        if user_input is not None:
+            data, errors = _parse_user_input(
+                self.hass,
+                user_input,
+                replacement,
+            )
+            if not errors:
+                data[CONF_SOURCE_DEVICE] = replacement[CONF_SOURCE_DEVICE]
+                return self._save(data)
+            sources = data[CONF_SOURCES]
+            index_profile = data[CONF_INDEX_PROFILE]
+        return self.async_show_form(
+            step_id="review_device",
+            data_schema=_review_schema(self.hass, sources, index_profile),
+            errors=errors,
+            last_step=True,
+        )
+
+    def _save(self, data: dict[str, Any]) -> FlowResult:
+        """Update the existing entry without changing its identity."""
+        self.hass.config_entries.async_update_entry(
+            self._config_entry,
+            title=data[CONF_NAME],
+            data={**self._config_entry.data, **data},
+            options={},
+        )
+        return self.async_create_entry(title="", data={})

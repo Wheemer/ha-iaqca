@@ -45,6 +45,7 @@ SENSORS: Final = {
 
 # Configuration and options
 CONF_SOURCES: Final = "sources"
+CONF_SOURCE_DEVICE: Final = "source_device"
 CONF_OBJECT_ID: Final = "object_id"
 CONF_TEMPERATURE: Final = "temperature"
 CONF_HUMIDITY: Final = "humidity"
