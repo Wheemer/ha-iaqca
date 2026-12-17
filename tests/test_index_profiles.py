@@ -79,6 +79,9 @@ async def test_options_save_profile_and_sources(hass):
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] == "form"
+    assert result["step_id"] == "init"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "edit_sources"
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {
@@ -86,7 +89,6 @@ async def test_options_save_profile_and_sources(hass):
             "air_quality_index": "sensor.bosch_iaq",
             "co2": None,
             "tvoc": None,
-            "index_profile": "auto",
             "create_index": True,
         },
     )

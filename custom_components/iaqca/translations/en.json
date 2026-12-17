@@ -87,6 +87,37 @@
   "options": {
     "step": {
       "init": {
+        "title": "Choose air-quality device",
+        "description": "Choose a device, including the current one, to rediscover its sensors. Leave this blank to edit the saved sources manually.",
+        "data": {
+          "source_device": "Main air-quality device"
+        }
+      },
+      "review_device": {
+        "title": "Review replacement sensors",
+        "description": "Review the detected sensors for the replacement device. Your existing settings stay in place until you submit this form.",
+        "data": {
+          "temperature": "Temperature sensor",
+          "humidity": "Humidity sensor",
+          "co2": "Carbon dioxide sensor",
+          "co": "Carbon monoxide sensor(s)",
+          "no2": "Nitrogen dioxide sensor",
+          "tvoc": "TVOC sensor",
+          "voc_index": "VOC index sensor",
+          "hcho": "Formaldehyde sensor",
+          "radon": "Radon sensor",
+          "pm": "Particulate matter sensor(s)",
+          "air_quality_index": "Air quality index sensor",
+          "index_profile": "Index scale"
+        },
+        "data_description": {
+          "co": "Multiple sensors are allowed; the highest reading is used.",
+          "pm": "Multiple sensors are allowed; their values are combined for scoring.",
+          "air_quality_index": "Uses a supported sensor index directly, instead of TVOC or VOC index.",
+          "index_profile": "Automatically identifies supported scales. Choose a scale only when device metadata is insufficient."
+        }
+      },
+      "edit_sources": {
         "title": "Canadian Air Quality Index Options",
         "description": "Update the sources used to calculate this IAQ score.",
         "data": {
@@ -118,7 +149,8 @@
       "invalid_sensor": "Use iaq_level, iaq_index, or both.",
       "invalid_sources": "Use only one of TVOC, VOC Index, or Air Quality Index.",
       "missing_sources": "Add at least one source sensor.",
-      "unknown_index_scale": "The index scale could not be identified. Select the documented scale for this sensor."
+      "unknown_index_scale": "The index scale could not be identified. Select the documented scale for this sensor.",
+      "no_compatible_sensors": "No compatible air-quality sensors were found on this device or in its area."
     }
   },
   "entity": {
@@ -136,7 +168,8 @@
       "options": {
         "auto": "Automatic",
         "bosch_bsec": "Bosch BSEC IAQ (0-500)",
-        "sensirion_voc": "Sensirion VOC Index (1-500)"
+        "sensirion_voc": "Sensirion VOC Index (1-500)",
+        "uba_aqi": "UBA Air Quality Index (1-5)"
       }
     }
   }
