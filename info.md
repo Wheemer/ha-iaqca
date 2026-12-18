@@ -7,7 +7,7 @@
 ### A simple Canadian-guidance-based indoor air quality integration for Home Assistant
 
 
-[![HACS Custom](https://img.shields.io/badge/HACS-CUSTOM-41BDF5?style=for-the-badge&logo=home-assistant&logoColor=white&labelColor=555555)](https://hacs.xyz/)
+[![Marketplace](https://img.shields.io/badge/Marketplace-CATALOG-41BDF5?style=for-the-badge&logo=home-assistant&logoColor=white&labelColor=555555)](https://www.home-assistant.io/integrations/marketplace/)
 [![Home Assistant 2024.11+](https://img.shields.io/badge/HOME%20ASSISTANT-2024.11%2B-41BDF5?style=for-the-badge&logo=home-assistant&logoColor=white&labelColor=555555)](https://www.home-assistant.io/)
 
 <p>
@@ -30,15 +30,19 @@ This is a maintained fork of [Limych/ha-iaquk](https://github.com/Limych/ha-iaqu
 
 ## Installation
 
-### HACS
+### Marketplace
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Wheemer&repository=ha-iaqca&category=integration)
+[![Open this integration in the Home Assistant Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Wheemer&repository=ha-iaqca&category=integration)
 
-1. Open **HACS** in Home Assistant.
-2. Open the menu and choose **Custom repositories**.
-3. Add <code>https://github.com/Wheemer/ha-iaqca</code> with category **Integration**.
-4. Search for **Canadian Air Quality Index** and install it.
-5. Restart Home Assistant.
+1. Open **Settings > Marketplace** in Home Assistant (2026.11 or later).
+2. Search for **Canadian Air Quality Index** and install it.
+3. Restart Home Assistant.
+
+**Fallback:** If the integration is not listed, select **Add from link** in the
+Marketplace and enter <code>https://github.com/Wheemer/ha-iaqca</code>.
+On older Home Assistant versions, use the legacy community store's
+**Custom repositories** option with category **Integration**, then search for
+**Canadian Air Quality Index** and install it.
 
 ### Manual install
 
