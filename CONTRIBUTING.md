@@ -63,3 +63,16 @@ file.
 ## License
 
 By contributing, you agree that your contributions will be licensed under its MIT License.
+## Test dependency compatibility
+
+Tests use the Core-maintained `pytest-homeassistant` fixtures, pinned with their
+matching Home Assistant version. They do not pin release tooling such as PyGithub,
+so development requirements can be installed and tested together without silently
+downgrading the test environment. CI installs `requirements-dev.txt` and runs
+`pip check` as well as the complete test suite.
+
+The current fixtures still patch
+`habluetooth.util.recover_adapter`, which habluetooth 10 removed. Test requirements
+temporarily limit habluetooth to `<10`. Remove that bound once the fixture package
+supports the new API and the complete test suite passes. This is test-only; it
+does not constrain the integration's runtime dependencies or live installations.

@@ -11,7 +11,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import assert_setup_component
+from pytest_homeassistant.common import assert_setup_component
 from voluptuous import Invalid
 
 from custom_components.iaqca import (
