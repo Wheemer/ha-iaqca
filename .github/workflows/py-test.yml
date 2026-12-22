@@ -77,11 +77,11 @@ jobs:
       - name: "Install dependencies"
         run: |
           python -m pip install --upgrade pip
-          # Prefer requirements-test.txt
-          if [ -f requirements-test.txt ]; then
-            scripts/install_requirements requirements-test.txt "${{ secrets.ADMIN_GITHUB_TOKEN }}"
-          elif [ -f requirements-dev.txt ]; then
+          # Test development-tool updates with the same fixture environment.
+          if [ -f requirements-dev.txt ]; then
             scripts/install_requirements requirements-dev.txt "${{ secrets.ADMIN_GITHUB_TOKEN }}"
+          elif [ -f requirements-test.txt ]; then
+            scripts/install_requirements requirements-test.txt "${{ secrets.ADMIN_GITHUB_TOKEN }}"
           elif [ -f requirements.txt ]; then
             scripts/install_requirements requirements.txt "${{ secrets.ADMIN_GITHUB_TOKEN }}"
           fi
@@ -92,6 +92,9 @@ jobs:
       - name: "Install Coveralls"
         run: |
           pip install coveralls
+
+      - name: "Check dependency consistency"
+        run: python -m pip check
 
       - name: "Run tests with pytest & Calculate coverage"
         run: |
@@ -120,7 +123,7 @@ jobs:
       - name: "Install dependencies"
         run: |
           python -m pip install --upgrade pip
-          scripts/install_requirements requirements-test.txt "${{ secrets.ADMIN_GITHUB_TOKEN }}"
+          scripts/install_requirements requirements-dev.txt "${{ secrets.ADMIN_GITHUB_TOKEN }}"
           if [ -d custom_components ]; then
             echo '"""Stub."""' >custom_components/__init__.py
           fi
