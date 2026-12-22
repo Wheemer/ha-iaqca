@@ -76,3 +76,7 @@ The current fixtures still patch
 temporarily limit habluetooth to `<10`. Remove that bound once the fixture package
 supports the new API and the complete test suite passes. This is test-only; it
 does not constrain the integration's runtime dependencies or live installations.
+
+The unused `respx` pytest plugin is disabled explicitly. Otherwise plugin load
+order can import legacy httpx before Core installs its httpx2 alias, aborting test
+startup. This does not disable any tests or fixtures used by this integration.
