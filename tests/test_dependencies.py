@@ -34,3 +34,8 @@ def test_release_tooling_is_installed_with_the_tests():
     """Development-only dependency PRs must be exercised by the test environment."""
     github = requirement("requirements-dev.txt", "PyGithub")
     assert version(github.name) in github.specifier
+
+
+def test_unused_httpx_plugin_does_not_preload_legacy_httpx(pytestconfig):
+    """Let Core install its httpx2 alias before anything imports legacy httpx."""
+    assert not pytestconfig.pluginmanager.hasplugin("respx")
