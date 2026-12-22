@@ -1,7 +1,7 @@
 """Profile detection and ambiguity regressions across gas sensor families."""
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.iaqca import IaqcaController
 from custom_components.iaqca.config_flow import _parse_user_input
