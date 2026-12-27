@@ -1,6 +1,7 @@
 """Verify the complete development stack uses the intended test environment."""
 
 from importlib.metadata import requires, version
+from importlib.util import find_spec
 from pathlib import Path
 
 from packaging.requirements import Requirement
@@ -28,6 +29,16 @@ def test_core_matches_maintained_fixtures():
         if (item := Requirement(line)).name == "homeassistant"
     )
     assert version(core.name) in core.specifier
+
+
+def test_bluetooth_bound_matches_fixture_api():
+    """Keep API-breaking Bluetooth releases out until fixtures support them."""
+    plugin = find_spec("pytest_homeassistant.plugins")
+    assert plugin is not None
+    assert plugin.origin is not None
+    if "habluetooth.util.recover_adapter" in Path(plugin.origin).read_text():
+        bluetooth = requirement("requirements-test.txt", "habluetooth")
+        assert "10.0.0" not in bluetooth.specifier
 
 
 def test_release_tooling_is_installed_with_the_tests():
